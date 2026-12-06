@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PublicFund | Government Fund Tracking</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="{{ url_for('index') }}"> <span class="brand-mark">₹</span> PublicFund</a>
+  <nav>
+    <a href="#dashboard">Dashboard</a>
+    <a href="#projects">Projects</a>
+    <a href="#citizen-report">Report an issue</a>
+    <a href="#complaints">Reports</a>
+  </nav>
+  <div class="auth-controls" style="display:flex; align-items:center; gap:10px;">
+    {% if current_user %}
+      <span class="top-tag">{{ current_user }} ({{ current_role|capitalize }})</span>
+      <form action="{{ url_for('logout') }}" method="POST" style="display:inline;">
+        <button class="small-btn" type="submit">Logout</button>
+      </form>
+    {% else %}
+      <span class="top-tag">GUEST VIEW</span>
+      <a class="small-btn" href="{{ url_for('login') }}">Login</a>
+    {% endif %}
+  </div>
+</header>
+
+<main class="container">
+  <section class="hero">
+    <div>
+      <p class="eyebrow">TRANSPARENCY · ACCOUNTABILITY · INTEGRITY</p>
+      <h1>Government Fund<br><span>Tracking System</span></h1>
+      <p class="hero-copy">Track public project funds, compare expenditure with on-ground progress, and flag spending-progress anomalies for human verification.</p>
+      <a class="primary-btn" href="#projects">Explore projects <span>→</span></a>
+    </div>
+    <div class="hero-side">
+      <div class="hero-icon">₹</div>
+      <p>Every public rupee should be traceable.</p>
+      <small>Odisha Public Works &amp; Civic Prototype</small>
+    </div>
+  </section>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <section id="dashboard" class="section">
+    <div class="section-heading">
+      <div><p class="eyebrow">OVERVIEW</p><h2>Public expenditure at a glance</h2></div>
+      <span class="muted">Live SQLite records · INR</span>
+    </div>
+    <div class="stats-grid">
+      <article class="stat-card"><span>Total projects</span><strong>{{ stats.projects }}</strong><small>Active tracked works</small></article>
+      <article class="stat-card"><span>Sanctioned amount</span><strong>{{ "₹{:,.0f}".format(stats.sanctioned) }}</strong><small>Approved project budget</small></article>
+      <article class="stat-card"><span>Funds released</span><strong>{{ "₹{:,.0f}".format(stats.released) }}</strong><small>Released to departments</small></article>
+      <article class="stat-card"><span>Total expenditure</span><strong>{{ "₹{:,.0f}".format(stats.spent) }}</strong><small>Recorded spending</small></article>
+      <article class="stat-card"><span>Warnings</span><strong>{{ stats.warnings or 0 }}</strong><small>Gaps between 15 and 30 pts</small></article>
+      <article class="stat-card alert-stat"><span>High priority</span><strong>{{ stats.flagged }}</strong><small>Gaps above 30 pts</small></article>
+    </div>
+  </section>
+
+  <section class="chart-grid">
+    <article class="panel">
+      <div class="panel-title"><div><p class="eyebrow">FINANCE</p><h3>Overall fund distribution</h3></div></div>
+      <canvas id="fundChart" height="220"></canvas>
+    </article>
+    <article class="panel">
+      <div class="panel-title"><div><p class="eyebrow">DEPARTMENT COMPARISON</p><h3>Sanctioned vs. Expenditure</h3></div></div>
+      <canvas id="deptChart" height="220"></canvas>
+    </article>
+  </section>
+
+  <section class="section">
+    <article class="panel">
+      <div class="panel-title">
+        <div><p class="eyebrow">SMART ANOMALY ENGINE</p><h3>Verification alerts</h3></div>
+        <span class="pill danger">{{ stats.flagged }} high priority</span>
+      </div>
+      {% set found = namespace(any=false) %}
+      {% for p in projects %}
+        {% if p.alert_level == "High priority" or p.alert_level == "Warning" %}
+          {% set found.any = true %}
+          <div class="alert-row">
+            <div class="alert-dot"></div>
+            <div>
+              <strong>{{ p.name }}</strong> <span class="muted">({{ p.location }})</span>
+              <span class="pill {{ 'danger' if p.alert_level == 'High priority' else 'warning' }}">{{ p.alert_level }}</span>
+              <p>{{ p.spent_pct }}% spent · {{ p.progress }}% physical work complete</p>
+            </div>
+            <div style="display:flex; align-items:center; gap:12px;">
+              <span class="gap-label">{{ "%+.1f"|format(p.gap) }}%</span>
+              <a class="text-link" href="{{ url_for('project_detail', project_id=p.id) }}">Audit →</a>
+            </div>
+          </div>
+        {% endif %}
+      {% endfor %}
+      {% if not found.any %}<p class="empty">No projects currently meet the warning or high-priority rules.</p>{% endif %}
+      <p class="note">Alerts highlight statistical gaps (&gt;15 pts Warning, &gt;30 pts High Priority) for field verification—not proof of fraud.</p>
+    </article>
+  </section>
+
+  <section id="projects" class="section">
+    <div class="section-heading">
+      <div><p class="eyebrow">PROJECT REGISTER</p><h2>Development projects</h2><p class="muted">Filter by alert severity or search by project/city.</p></div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <select id="alertFilter" class="search" style="width:auto;">
+          <option value="all">All alerts</option>
+          <option value="High priority">High priority only</option>
+          <option value="Warning">Warning only</option>
+          <option value="Normal">Normal only</option>
+        </select>
+        <input id="searchInput" class="search" type="search" placeholder="Search project or location…">
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="projectTable">
+        <thead>
+          <tr>
+            <th>Project / Location</th>
+            <th>Sanctioned</th>
+            <th>Spent</th>
+            <th>Work progress</th>
+            <th>Alert &amp; Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for p in projects %}
+          <tr data-alert="{{ p.alert_level }}">
+            <td><strong>{{ p.name }}</strong><small>{{ p.department }} · {{ p.location }}</small></td>
+            <td>{{ "₹{:,.0f}".format(p.sanctioned) }}</td>
+            <td>{{ "₹{:,.0f}".format(p.expenditure) }}<small>{{ p.spent_pct }}% of sanctioned</small></td>
+            <td>
+              <div class="progress-track"><span style="width:{{ p.progress }}%"></span></div>
+              <small>{{ p.progress }}% complete · Gap: {{ "%+.1f"|format(p.gap) }} pts</small>
+            </td>
+            <td>
+              <span class="pill {{ 'danger' if p.alert_level == 'High priority' else ('warning' if p.alert_level == 'Warning' else 'success') }}">
+                {{ p.alert_level or p.status }}
+              </span>
+              <small>{{ p.status }}</small>
+            </td>
+            <td><a class="text-link" href="{{ url_for('project_detail', project_id=p.id) }}">View →</a></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="two-column">
+    <article class="panel" id="add-project">
+      <p class="eyebrow">OFFICIAL / ADMIN</p><h2>Add a project</h2>
+      {% if current_role in ['official', 'admin'] %}
+        <p class="muted">Enter project financial and physical progress information to update the dashboard.</p>
+        <form action="{{ url_for('add_project') }}" method="POST" class="form-grid">
+          <label class="full">Project name<input name="name" required placeholder="e.g. Community Health Centre"></label>
+          <label>Department<input name="department" required placeholder="Department"></label>
+          <label>Location<input name="location" required placeholder="City / district"></label>
+          <label>Sanctioned amount (₹)<input name="sanctioned" type="number" min="1" step="0.01" required></label>
+          <label>Released amount (₹)<input name="released" type="number" min="0" step="0.01" required></label>
+          <label>Expenditure (₹)<input name="expenditure" type="number" min="0" step="0.01" required></label>
+          <label>Work completed (%)<input name="progress" type="number" min="0" max="100" step="0.1" required></label>
+          <button class="primary-btn full" type="submit">Add project <span>＋</span></button>
+        </form>
+      {% else %}
+        <p class="muted">Only logged-in <strong>Official</strong> or <strong>Admin</strong> accounts can add new projects.</p>
+        <a class="primary-btn" href="{{ url_for('login') }}">Login as Official / Admin →</a>
+      {% endif %}
+    </article>
+
+    <article class="panel" id="citizen-report">
+      <p class="eyebrow">CITIZEN PARTICIPATION</p><h2>Report an incomplete project</h2>
+      <p class="muted">Share an observation with photo proof about delayed or poor-quality public work.</p>
+      <form action="{{ url_for('complaint') }}" method="POST" enctype="multipart/form-data" class="form-grid">
+        <label class="full">Related project
+          <select name="project_id" required>
+            {% for p in projects %}<option value="{{ p.id }}">{{ p.name }} — {{ p.location }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="full">Your name (optional)
+          <input name="citizen_name" value="{{ current_user or '' }}" placeholder="Leave blank to report as Anonymous">
+        </label>
+        <label class="full">Issue location<input name="complaint_location" required placeholder="Street, area or landmark"></label>
+        <label class="full">Describe the issue<textarea name="description" rows="3" required placeholder="Explain what is incomplete or needs attention…"></textarea></label>
+        <label class="full">Photo evidence (optional)
+          <input name="photo" type="file" accept="image/png,image/jpeg,image/gif,image/webp">
+          <small>Supported formats: PNG, JPG, JPEG, GIF, WEBP.</small>
+        </label>
+        <button class="primary-btn full" type="submit">Submit report <span>→</span></button>
+      </form>
+    </article>
+  </section>
+
+  <section id="complaints" class="section">
+    <div class="section-heading"><div><p class="eyebrow">FOLLOW-UP</p><h2>Recent citizen reports</h2></div></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Project</th>
+            <th>Issue</th>
+            <th>Location</th>
+            <th>Evidence</th>
+            <th>Submitted by</th>
+            <th>Status</th>
+            <th>Admin action</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for c in complaints %}
+          <tr>
+            <td>{{ c.project_name }}</td>
+            <td>{{ c.description }}</td>
+            <td>{{ c.location }}</td>
+            <td>
+              {% if c.photo_name %}
+                <a href="{{ url_for('static', filename='uploads/' + c.photo_name) }}" target="_blank" rel="noopener">
+                  <img src="{{ url_for('static', filename='uploads/' + c.photo_name) }}" alt="Complaint photo" style="width:64px; height:48px; object-fit:cover; border-radius:6px; border:1px solid #cbd5e1;">
+                </a>
+              {% else %}
+                <span class="muted">No photo</span>
+              {% endif %}
+            </td>
+            <td>{{ c.citizen_name }}</td>
+            <td><span class="pill {{ 'success' if c.status == 'Resolved' else 'warning' }}">{{ c.status }}</span></td>
+            <td>
+              {% if current_role == 'admin' %}
+                <form class="inline-form" action="{{ url_for('update_complaint_status', complaint_id=c.id) }}" method="POST">
+                  <select name="status">
+                    <option {{ 'selected' if c.status == 'Submitted' else '' }}>Submitted</option>
+                    <option {{ 'selected' if c.status == 'Under Review' else '' }}>Under Review</option>
+                    <option {{ 'selected' if c.status == 'Resolved' else '' }}>Resolved</option>
+                  </select>
+                  <button class="small-btn">Save</button>
+                </form>
+              {% else %}
+                <span class="muted">Admin only</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="empty">No citizen reports yet. Submit a test report above.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <footer>PublicFund · Student demonstration prototype · Sample data, not official government records.</footer>
+</main>
+<script>
+const fundCtx = document.getElementById('fundChart');
+new Chart(fundCtx, {
+  type: 'doughnut',
+  data: {
+    labels: ['Expenditure', 'Released but unspent', 'Not yet released'],
+    datasets: [{
+      data: [{{ stats.spent }}, {{ stats.released - stats.spent }}, {{ stats.sanctioned - stats.released }}],
+      backgroundColor: ['#1f5b86', '#59a98b', '#e8b45c'],
+      borderWidth: 0
+    }]
+  },
+  options: {cutout: '68%', plugins: {legend: {position: 'bottom'}}}
+});
+
+const deptLabels = [{% for p in projects %}"{{ p.name }}",{% endfor %}];
+const deptSanctioned = [{% for p in projects %}{{ p.sanctioned }},{% endfor %}];
+const deptSpent = [{% for p in projects %}{{ p.expenditure }},{% endfor %}];
+
+const deptCtx = document.getElementById('deptChart');
+new Chart(deptCtx, {
+  type: 'bar',
+  data: {
+    labels: deptLabels,
+    datasets: [
+      { label: 'Sanctioned (₹)', data: deptSanctioned, backgroundColor: '#94a3b8' },
+      { label: 'Expenditure (₹)', data: deptSpent, backgroundColor: '#1f5b86' }
+    ]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { position: 'bottom' } },
+    scales: { y: { beginAtZero: true } }
+  }
+});
+
+const alertFilter = document.getElementById('alertFilter');
+const searchInput = document.getElementById('searchInput');
+function filterTable() {
+  const alertVal = alertFilter.value;
+  const query = (searchInput.value || '').toLowerCase();
+  document.querySelectorAll('#projectTable tbody tr').forEach(row => {
+    const matchesAlert = alertVal === 'all' || row.dataset.alert === alertVal;
+    const matchesText = row.innerText.toLowerCase().includes(query);
+    row.style.display = (matchesAlert && matchesText) ? '' : 'none';
+  });
+}
+if (alertFilter) alertFilter.addEventListener('change', filterTable);
+if (searchInput) searchInput.addEventListener('input', filterTable);
+</script>
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

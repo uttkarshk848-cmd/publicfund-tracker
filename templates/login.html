@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In | PublicFund</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">₹</span> PublicFund</a>
+  <nav><a href="{{ url_for('index') }}">← Back to Public Dashboard</a></nav>
+  <span class="top-tag">ROLE ACCESS</span>
+</header>
+
+<main class="container" style="max-width: 680px; margin-top: 2rem;">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <section class="panel">
+    <p class="eyebrow">AUTHENTICATION</p>
+    <h1>Sign in to PublicFund</h1>
+    <p class="muted">Log in with a role account to add projects, update progress, or manage citizen complaints.</p>
+
+    <form method="POST" action="{{ url_for('login', next=request.args.get('next')) }}" class="form-grid" style="margin-top: 1rem;">
+      <label class="full">Username
+        <input id="username" name="username" type="text" required placeholder="Enter username">
+      </label>
+      <label class="full">Password
+        <input id="password" name="password" type="password" required placeholder="Enter password">
+      </label>
+      <button class="primary-btn full" type="submit">Login <span>→</span></button>
+    </form>
+
+    <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #e2e8f0;">
+      <p class="eyebrow">DEMO ACCOUNTS (CLICK TO FILL)</p>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 0.5rem;">
+        <button type="button" class="small-btn" onclick="fillDemo('citizen1', 'citizen123')">Citizen (citizen1)</button>
+        <button type="button" class="small-btn" onclick="fillDemo('official1', 'official123')">Official (official1)</button>
+        <button type="button" class="small-btn" onclick="fillDemo('admin1', 'admin123')">Admin (admin1)</button>
+      </div>
+      <p class="muted" style="margin-top: 0.5rem;">
+        <strong>Official:</strong> can add &amp; update projects · <strong>Admin:</strong> can add/update projects &amp; update complaint statuses
+      </p>
+    </div>
+  </section>
+</main>
+
+<script>
+function fillDemo(user, pass) {
+  document.getElementById("username").value = user;
+  document.getElementById("password").value = pass;
+}
+</script>
+</body>
+</html>

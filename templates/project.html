@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ project.name }} | PublicFund</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body>
+<header class="topbar"><a class="brand" href="/"><span class="brand-mark">₹</span> PublicFund</a><a class="text-link" href="/">← Back to dashboard</a></header>
+<main class="container detail-container">
+  <p class="eyebrow">PROJECT DETAILS · #{{ project.id }}</p>
+  <h1>{{ project.name }}</h1><p class="muted">{{ project.department }} · {{ project.location }}</p>
+  <span class="pill {{ 'danger' if status == 'Needs verification' else 'success' }}">{{ status }}</span>
+  <section class="stats-grid detail-stats">
+    <article class="stat-card"><span>Sanctioned amount</span><strong>{{ "₹{:,.0f}".format(project.sanctioned) }}</strong></article>
+    <article class="stat-card"><span>Released amount</span><strong>{{ "₹{:,.0f}".format(project.released) }}</strong></article>
+    <article class="stat-card"><span>Expenditure</span><strong>{{ "₹{:,.0f}".format(project.expenditure) }}</strong></article>
+    <article class="stat-card"><span>Released balance</span><strong>{{ "₹{:,.0f}".format(balance) }}</strong></article>
+  </section>
+  <section class="panel detail-panel">
+    <h2>Financial and physical progress comparison</h2>
+    <div class="compare-row"><span>Money spent (of sanctioned budget)</span><strong>{{ spent_pct }}%</strong></div>
+    <div class="progress-track large"><span style="width:{{ [spent_pct, 100]|min }}%"></span></div>
+    <div class="compare-row"><span>Physical work completed</span><strong>{{ project.progress }}%</strong></div>
+    <div class="progress-track large green"><span style="width:{{ project.progress }}%"></span></div>
+    <div class="compare-row"><span>Difference</span><strong>{{ gap }} percentage points</strong></div>
+    {% if status == "Needs verification" %}
+      <div class="warning-box"><strong>Verification recommended</strong><p>Recorded expenditure is {{ gap }} percentage points higher than reported physical progress. An authorised reviewer should check bills, measurements and milestone evidence. This alert is not proof of fraud.</p></div>
+    {% else %}
+      <div class="success-box">No warning was triggered by the current demo threshold.</div>
+    {% endif %}
+    <p class="muted">Last updated: {{ project.updated_at }}</p>
+  </section>
+</main>
+</body></html>
